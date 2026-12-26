@@ -221,3 +221,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.env
+.env.*
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+*.pyc
+*.log
+.idea/
+.vscode/
+.DS_Store
+credentials.json
+service-account*.json
