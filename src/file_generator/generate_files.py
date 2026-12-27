@@ -100,26 +100,35 @@ def upload_file(bucket, source, destination, digest):
 
 
 def customer_rows(path, run_date, rng, scenario):
+    """Emit all eligible customers as a full snapshot."""
+
     for row in read_csv(path):
+
         updated = date.fromisoformat(
             row["updated_at"][:10]
         )
 
-        # Initial historical bootstrap: publish all customers
-        # known by the logical execution date.
-        if scenario == "bootstrap" and updated <= run_date:
-            yield row
+        if updated > run_date:
+            continue
 
-        # Daily feed: deterministic sample of customer changes.
-        elif scenario != "bootstrap":
-            numeric_id = int(
-                row["customer_id"].replace("CUST", "")
-            )
+        if scenario == "daily":
 
-            if numeric_id % 30 == run_date.toordinal() % 30:
+            key = hashlib.sha256(
+                (
+                    row["customer_id"]
+                    + ":"
+                    + run_date.isoformat()
+                ).encode("utf-8")
+            ).hexdigest()
+
+            if int(key[:8], 16) % 200 == 0:
+
                 row["city"] = rng.choice([
-                    "Mumbai", "Pune", "Delhi",
-                    "Bengaluru", "Chennai"
+                    "Mumbai",
+                    "Pune",
+                    "Delhi",
+                    "Bengaluru",
+                    "Chennai"
                 ])
 
                 row["version"] = str(
@@ -127,10 +136,11 @@ def customer_rows(path, run_date, rng, scenario):
                 )
 
                 row["updated_at"] = (
-                    f"{run_date.isoformat()}T06:00:00Z"
+                    run_date.isoformat()
+                    + "T06:00:00Z"
                 )
 
-                yield row
+        yield row
 
 
 def product_rows(path):
@@ -223,19 +233,17 @@ def build_bundle(args):
     )
 
     with tempfile.TemporaryDirectory() as tmp:
-        directory = Path(tmp)
+        root_directory = Path(tmp)
+        source_directory = root_directory / "input"
+        directory = root_directory / "output"
+        source_directory.mkdir(parents=True, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
 
-        customers = download_source(
-            args, "customers.csv", directory
-        )
+        customers = download_source(args, "customers.csv", source_directory)
 
-        products = download_source(
-            args, "products.csv", directory
-        )
+        products = download_source(args, "products.csv", source_directory)
 
-        orders = download_source(
-            args, "orders.csv", directory
-        )
+        orders = download_source(args, "orders.csv", source_directory)
 
         jobs = []
 
@@ -315,11 +323,11 @@ def build_bundle(args):
             fx_rows(run_date, rng)
         ))
 
-        # Weekly snapshot on Monday.
+        # Weekly snapshot on Sunday.
         # Bootstrap always publishes products.
         if (
             args.scenario == "bootstrap"
-            or run_date.weekday() == 0
+            or run_date.weekday() == 6
         ):
             jobs.append((
                 "products.csv",
@@ -384,7 +392,22 @@ def build_bundle(args):
         )
 
         marker_path = directory / "_SUCCESS"
-        marker_path.write_text("", encoding="utf-8")
+        marker_payload = {
+            "status": "SUCCESS",
+            "run_date": run_date.isoformat(),
+            "scenario": args.scenario,
+            "manifest_sha256": sha256(manifest_path),
+            "files": manifest["files"]
+        }
+
+        marker_path.write_text(
+            json.dumps(
+                marker_payload,
+                indent=2,
+                sort_keys=True
+            ),
+            encoding="utf-8"
+        )
 
         if args.output_dir:
             target = Path(args.output_dir) / prefix
