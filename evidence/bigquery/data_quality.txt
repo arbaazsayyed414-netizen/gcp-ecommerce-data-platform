@@ -1,0 +1,30 @@
+/usr/lib/google-cloud-sdk/platform/bq/third_party/requests/__init__.py:103: RequestsDependencyWarning: urllib3 (1.26.9) or chardet (None)/charset_normalizer (3.5.2) doesn't match a supported version!
+  warnings.warn("urllib3 ({}) or chardet ({})/charset_normalizer ({}) doesn't match a supported "
+Waiting on bqjob_r553fcffe800d8e31_000001a2b823b1e4_1 ... (0s) Current status: RUNNING                                                                                      Waiting on bqjob_r553fcffe800d8e31_000001a2b823b1e4_1 ... (1s) Current status: RUNNING                                                                                      Waiting on bqjob_r553fcffe800d8e31_000001a2b823b1e4_1 ... (1s) Current status: DONE   
+ASSERT total_rows > 0
+    AS 'Fact table must not be empty'; -- at [31:1]
+Assertion successful
+ASSERT total_rows = distinct_keys
+    AS 'Duplicate business keys detected'; -- at [34:1]
+Assertion successful
+ASSERT invalid_amounts = 0
+    AS 'Invalid USD amounts detected'; -- at [37:1]
+Assertion successful
+ASSERT invalid_quantities = 0
+    AS 'Invalid quantities detected'; -- at [40:1]
+Assertion successful
+ASSERT null_business_keys = 0
+    AS 'Null business keys detected'; -- at [43:1]
+Assertion successful
+SELECT
+    total_rows AS total_records,
+    distinct_keys AS unique_items,
+    invalid_amounts,
+    invalid_quantities,
+    null_business_keys,
+    'PASSED' AS quality_status; -- at [46:1]
++---------------+--------------+-----------------+--------------------+--------------------+----------------+
+| total_records | unique_items | invalid_amounts | invalid_quantities | null_business_keys | quality_status |
++---------------+--------------+-----------------+--------------------+--------------------+----------------+
+|         11615 |        11615 |               0 |                  0 |                  0 | PASSED         |
++---------------+--------------+-----------------+--------------------+--------------------+----------------+

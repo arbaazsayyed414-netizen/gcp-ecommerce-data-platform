@@ -1,0 +1,5 @@
+/usr/lib/google-cloud-sdk/platform/bq/third_party/requests/__init__.py:103: RequestsDependencyWarning: urllib3 (1.26.9) or chardet (None)/charset_normalizer (3.5.2) doesn't match a supported version!
+  warnings.warn("urllib3 ({}) or chardet ({})/charset_normalizer ({}) doesn't match a supported "
+Waiting on bqjob_r3498c6c8d5b16a64_000001a2b823a0e2_1 ... (0s) Current status: RUNNING                                                                                      Waiting on bqjob_r3498c6c8d5b16a64_000001a2b823a0e2_1 ... (0s) Current status: DONE   
+Number of affected rows: 0
+
