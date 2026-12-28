@@ -4,12 +4,9 @@ from airflow import DAG
 from airflow.providers.google.cloud.operators.cloud_run import (
     CloudRunExecuteJobOperator,
 )
-from airflow.providers.google.cloud.sensors.gcs import GCSObjectExistenceSensor
 
 PROJECT_ID = "ecommerce-de-assessment"
 REGION = "us-central1"
-RAW_BUCKET = "ecommerce-de-assessment-ecommerce-dev-raw"
-EXTRACTOR_JOB = "ecommerce-api-extractor"
 
 default_args = {
     "owner": "data-engineering",
@@ -20,7 +17,7 @@ default_args = {
 
 with DAG(
     dag_id="ecommerce_hourly_ingestion",
-    description="Hourly incremental orders extraction",
+    description="Hourly incremental order extraction",
     start_date=datetime(2026, 12, 27),
     schedule="0 * * * *",
     catchup=False,
@@ -33,25 +30,27 @@ with DAG(
         task_id="extract_orders",
         project_id=PROJECT_ID,
         region=REGION,
-        job_name=EXTRACTOR_JOB,
+        job_name="ecommerce-api-extractor",
         overrides={
-            "container_overrides": [
-                {
-                    "env": [
-                        {"name": "ENTITY", "value": "orders"},
-                        {
-                            "name": "WINDOW_START",
-                            "value": "{{ data_interval_start.isoformat() }}",
-                        },
-                        {
-                            "name": "WINDOW_END",
-                            "value": "{{ data_interval_end.isoformat() }}",
-                        },
-                    ]
-                }
-            ]
+            "container_overrides": [{
+                "args": [
+                    "--entity", "orders",
+                    "--start",
+                    "{{ data_interval_start.strftime('%Y-%m-%dT%H:%M:%SZ') }}",
+                    "--end",
+                    "{{ data_interval_end.strftime('%Y-%m-%dT%H:%M:%SZ') }}",
+                ],
+                "env": [
+                    {
+                        "name": "WINDOW_START_PARAM",
+                        "value": "start_time",
+                    },
+                    {
+                        "name": "WINDOW_END_PARAM",
+                        "value": "end_time",
+                    },
+                ],
+            }]
         },
         deferrable=False,
     )
-
-    extract_orders
