@@ -632,12 +632,15 @@ def refresh_marts():
 
 @log_pipeline_task("run_data_quality")
 def run_data_quality():
-
-    execute_sql("01_fact_items_quality.sql")
-
-    execute_sql("04_marts_quality.sql")
-
-    print("Daily quality checks passed")
+    try:
+        execute_sql("01_fact_items_quality.sql")
+        execute_sql("02_dimensions_quality.sql")
+        execute_sql("03_fact_orders_quality.sql")
+        execute_sql("04_marts_quality.sql")
+        print("Daily quality checks passed")
+    except Exception:
+        pipeline_logger.exception("DATA_QUALITY_FAILURE")
+        raise
 
 
 @log_pipeline_task("publish_pipeline_metrics")
