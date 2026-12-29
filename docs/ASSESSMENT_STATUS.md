@@ -1,45 +1,38 @@
 # Assessment status
 
-This file separates captured evidence from work that still needs a live check. It is based on the repository and a read-only inventory of `ecommerce-de-assessment`.
+The candidate brief is the source of truth. Detailed requirement-by-requirement findings are in [Assessment gap review](ASSESSMENT_GAP_REVIEW.md). This status reflects checked-in artifacts and the live inventory available so far; code support alone is not a passed scenario.
 
-## Verified in repository evidence
+## Verified core work
 
-- Daily pipeline run with successful task statuses and staging/curated reconciliation.
-- Downstream replay with unchanged row counts and checksums.
-- Customer pipeline processed 200,000 rows and its replay kept the same fingerprint.
-- Final BigQuery validation reports 1,000,000 orders and 1,000,000 order items, with no missing FX coverage for orders and no missing USD item amounts.
-- The repository includes SQL scenario tests for customer SCD Type 2 behavior.
+- User-confirmed Airflow DAG testing.
+- Checked-in daily pipeline, customer pipeline, BigQuery reconciliation, and downstream replay evidence.
+- GCP project contains the source, status, and PII services; extractor and file-generator jobs; data buckets; and staging, curated, marts, operations, and restricted datasets.
+- A Cloud Monitoring dashboard, three enabled alert policies, and three log-based metrics are deployed. The policies use Dataproc signals and have not been exercised as incidents.
+- README, runbook, and data contracts are present. Recent monitoring and operations documentation commits are pushed to GitHub.
 
-These are statements about checked-in evidence; they are not a claim that every assessment scenario has passed.
+## Required scenarios
 
-## Observed in the live project
+| # | Brief scenario | Status |
+|---:|---|---|
+| 1 | Extractor interruption after page 50, then replay | Not demonstrated |
+| 2 | One-hour API chaos: 30% 429 and 10% 5xx | Partial; retry code exists, scenario not run |
+| 3 | Parallel 14-day backfill | Not demonstrated |
+| 4 | Refund an order from 20 days ago and correct all downstream views/status | Partial; labeled extraction exists, downstream proof missing |
+| 5 | Five-hour late file plus D-4 correction and provisional/final handling | Partial; generator/replay support exists, scenario not run |
+| 6 | Unknown customer/product inferred members and later resolution | Not demonstrated |
+| 7 | Mid-month customer region change and both regional reports | Partial; SQL fixture exists but does not match live schema |
+| 8 | 0.05% malformed rows continue; 5% fails without publishing and alerts | Partial; quarantine/fault-injection code exists, thresholds not run |
+| 9 | Additive and breaking schema changes | Partial; generator and header checks exist, no run evidence |
+| 10 | Concurrent same-date runs serialize without corruption | Partial; DAG concurrency limit exists, no concurrent run evidence |
+| 11 | Analyst denied, support lookup allowed, access audited | Partial; service exists, persona and audit proof missing |
+| 12 | Customer deletion across every layer with evidence and replay protection | Not demonstrated |
 
-A read-only inventory found the source, status, and PII Cloud Run services; API extractor and file generator Cloud Run jobs; two data buckets; and the staging, curated, marts, operations, and restricted BigQuery datasets. Terraform has since deployed one dashboard and three enabled alert policies, plus three log-based metrics. The policies use Dataproc batch logs and have not yet been exercised as incidents.
+## Submission gaps
 
-## Scenario evidence matrix
+- No analysis document found in the repo inventory.
+- No measured GCP spend is recorded.
+- Empty-project deployment under 20 minutes is not demonstrated; Terraform does not manage all deployed resources.
+- Budget configuration and alert notification to a real channel are not verified.
+- Source contracts are Markdown only; YAML contracts and enforcement are not evidenced.
 
-| # | Assessment scenario | Current evidence | Status |
-|---:|---|---|---|
-| 1 | API interruption and replay | Downstream batch replay is captured; an API interruption and source replay are not | Pending |
-| 2 | API 429 and 5xx responses | The source API supports failure behavior; no recovery run evidence is checked in | Pending |
-| 3 | 14-day backfill | Historical data was loaded, but the required bounded backfill run is not evidenced | Partial |
-| 4 | Historical order correction | Version-aware merge and reconciliation evidence exists; the scenario-specific run is not | Partial |
-| 5 | Late and corrected files | Manifest and replay handling exist; a late/correction run is not captured | Partial |
-| 6 | Unknown dimension records | No scenario evidence found | Pending |
-| 7 | Customer region change | SCD Type 2 SQL scenario exists; full pipeline evidence is not captured | Partial |
-| 8 | Malformed records and quarantine | Quarantine paths exist; no malformed-record run evidence is checked in | Pending |
-| 9 | Schema evolution | No scenario evidence found | Pending |
-| 10 | Concurrent pipeline runs | No scenario evidence found | Pending |
-| 11 | PII access and audit | Tokenization and lookup service exist; access-control and audit verification is incomplete | Partial |
-| 12 | Customer deletion | Deletion logic is partial; permanent end-to-end deletion and replay protection are unverified | Partial |
-
-## Remaining before submission
-
-- Trigger and capture evidence for the deployed freshness, pipeline-failure, and data-quality alerts. The current policies use Dataproc logs; they do not detect every downstream Airflow or BigQuery failure. Add a notification channel if reviewer notification is required.
-- Bring the deployed application services and remaining jobs, IAM, secrets, scheduling, budget, and Terraform state setup under the same deployable configuration without creating duplicates.
-- Run and capture the assessment's remaining failure, correction, schema-evolution, concurrency, access, and deletion scenarios.
-- Verify deletion through raw, processed, staging, curated, and restricted storage, including replay protection.
-- Record actual GCP spend from billing reports.
-- Confirm a clean-project deployment path and live-project redeployment time.
-
-Do not mark an item complete based only on a configuration file or a proposed command. Add the run output or other direct evidence when the behavior has been exercised.
+Do not mark a scenario passed until its run evidence and downstream checks are captured. Avoid running destructive customer-data scenarios against the assessment tables; use an isolated test dataset or unique synthetic fixtures.
