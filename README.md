@@ -68,7 +68,7 @@ terraform init
 terraform plan -var="project_id=ecommerce-de-assessment" -var="region=us-central1"
 ```
 
-Review the plan before applying. The existing project has resources that are not all represented in the checked-in Terraform, so the command above is a planning step, not a safe instruction to apply against the live project. A clean-project deployment also needs the remaining service, job, IAM, secret, scheduling, budget, and monitoring definitions added to Terraform.
+Review the plan before applying. The existing project has resources that are not all represented in the checked-in Terraform, so the command above is a planning step, not a safe instruction to apply against the live project. A clean-project deployment still needs Terraform for the remaining services and jobs, IAM, secrets, scheduling, budget, and state setup. The monitoring dashboard and alert policies are now defined and deployed.
 
 The DAGs expect their Google Cloud libraries and credentials to be available in the Airflow environment. Run them in the configured Airflow environment; do not assume a local Airflow install is equivalent to the deployed setup.
 
@@ -86,7 +86,7 @@ The DAGs expect their Google Cloud libraries and credentials to be available in 
 
 Evidence in this repository includes a successful daily run, a downstream replay with unchanged row counts and checksums, a 200,000-row customer pipeline run, and BigQuery reconciliation results. The evidence notes also identify uncompleted scenarios; see [assessment status](docs/ASSESSMENT_STATUS.md).
 
-A Cloud Monitoring dashboard and three alert policies are now defined in `terraform/monitoring.tf`. Their deployment and the Cloud Logging route for Airflow task logs still need to be verified. A complete Terraform representation of the live environment, several failure and deletion scenarios, and final spend reporting also remain open. Do not present those as completed until they have been run and captured.
+A Cloud Monitoring dashboard and three enabled alert policies are deployed from `terraform/monitoring.tf`. They use Dataproc batch logs: Spark completion for freshness, Dataproc errors for pipeline failures, and the Spark reconciliation marker for data-quality failures. They do not prove that downstream BigQuery and Airflow tasks completed. No notification channel is configured, so incidents are visible in Monitoring. Alert-trigger evidence, complete Terraform coverage, several failure and deletion scenarios, and final spend reporting remain open.
 
 ## Cost and scale
 

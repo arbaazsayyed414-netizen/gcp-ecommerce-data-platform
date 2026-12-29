@@ -1,7 +1,7 @@
 resource "google_logging_metric" "daily_pipeline_success" {
   name        = "ecommerce_daily_pipeline_success"
   description = "Successful daily pipeline completion marker from the Airflow task log."
-  filter      = "textPayload:\"DAILY PIPELINE COMPLETED SUCCESSFULLY\""
+  filter      = "resource.type=\"cloud_dataproc_batch\" AND \"TRANSFORMATION COMPLETED\""
 
   metric_descriptor {
     metric_kind = "DELTA"
@@ -13,7 +13,7 @@ resource "google_logging_metric" "daily_pipeline_success" {
 resource "google_logging_metric" "pipeline_task_failures" {
   name        = "ecommerce_pipeline_task_failures"
   description = "Failed Airflow task marker."
-  filter      = "textPayload:\"STATUS: FAILED\""
+  filter      = "resource.type=\"cloud_dataproc_batch\" AND severity>=ERROR"
 
   metric_descriptor {
     metric_kind = "DELTA"
@@ -25,7 +25,7 @@ resource "google_logging_metric" "pipeline_task_failures" {
 resource "google_logging_metric" "data_quality_failures" {
   name        = "ecommerce_data_quality_failures"
   description = "Failed data quality task marker."
-  filter      = "textPayload:\"DATA_QUALITY_FAILURE\""
+  filter      = "resource.type=\"cloud_dataproc_batch\" AND \"RECONCILIATION FAILURE\""
 
   metric_descriptor {
     metric_kind = "DELTA"
@@ -44,11 +44,11 @@ resource "google_monitoring_alert_policy" "daily_pipeline_freshness" {
   }
 
   conditions {
-    display_name = "No successful daily pipeline completion in 36 hours"
+    display_name = "No successful Spark batch in 23 hours 30 minutes"
 
     condition_absent {
-      filter   = "metric.type=\"logging.googleapis.com/user/ecommerce_daily_pipeline_success\""
-      duration = "129600s"
+      filter   = "resource.type=\"cloud_dataproc_batch\" AND metric.type=\"logging.googleapis.com/user/ecommerce_daily_pipeline_success\""
+      duration = "84600s"
       trigger {
         count = 1
       }
@@ -56,7 +56,7 @@ resource "google_monitoring_alert_policy" "daily_pipeline_freshness" {
   }
 
   documentation {
-    content   = "Check the ecommerce_daily Airflow run, its final success marker, and the partition_status table. This alert depends on Airflow task logs being routed to Cloud Logging."
+    content   = "Check the daily Airflow run and partition_status table. This signal records successful Dataproc Spark transformations; it does not prove that downstream BigQuery tasks completed."
     mime_type = "text/markdown"
   }
 }
@@ -71,10 +71,10 @@ resource "google_monitoring_alert_policy" "pipeline_task_failure" {
   }
 
   conditions {
-    display_name = "At least one Airflow task failed"
+    display_name = "At least one Dataproc batch emitted an error"
 
     condition_threshold {
-      filter          = "metric.type=\"logging.googleapis.com/user/ecommerce_pipeline_task_failures\""
+      filter          = "resource.type=\"cloud_dataproc_batch\" AND metric.type=\"logging.googleapis.com/user/ecommerce_pipeline_task_failures\""
       comparison      = "COMPARISON_GT"
       threshold_value = 0
       duration        = "0s"
@@ -87,7 +87,7 @@ resource "google_monitoring_alert_policy" "pipeline_task_failure" {
   }
 
   documentation {
-    content   = "Open the corresponding Airflow task log, identify the first failure, and follow docs/RUNBOOK.md before retrying. This alert depends on Airflow task logs being routed to Cloud Logging."
+    content   = "Inspect the Dataproc batch driver logs and follow docs/RUNBOOK.md before retrying. This signal covers Dataproc batch errors."
     mime_type = "text/markdown"
   }
 }
@@ -102,10 +102,10 @@ resource "google_monitoring_alert_policy" "data_quality_failure" {
   }
 
   conditions {
-    display_name = "At least one data quality task failed"
+    display_name = "A Spark reconciliation check failed"
 
     condition_threshold {
-      filter          = "metric.type=\"logging.googleapis.com/user/ecommerce_data_quality_failures\""
+      filter          = "resource.type=\"cloud_dataproc_batch\" AND metric.type=\"logging.googleapis.com/user/ecommerce_data_quality_failures\""
       comparison      = "COMPARISON_GT"
       threshold_value = 0
       duration        = "0s"
@@ -118,7 +118,7 @@ resource "google_monitoring_alert_policy" "data_quality_failure" {
   }
 
   documentation {
-    content   = "Inspect the failed SQL assertion and the batch quarantine output. Do not publish the batch until the quality check passes. This alert depends on Airflow task logs being routed to Cloud Logging."
+    content   = "Inspect the Spark reconciliation output and batch quarantine. This policy covers the Spark reconciliation marker; BigQuery SQL assertion failures remain visible in Airflow task logs."
     mime_type = "text/markdown"
   }
 }
@@ -130,12 +130,12 @@ resource "google_monitoring_dashboard" "ecommerce_pipeline" {
       columns = 2
       widgets = [
         {
-          title = "Daily pipeline completions"
+          title = "Successful Spark transformations"
           xyChart = {
             dataSets = [{
               timeSeriesQuery = {
                 timeSeriesFilter = {
-                  filter = "metric.type=\"logging.googleapis.com/user/ecommerce_daily_pipeline_success\""
+                  filter = "resource.type=\"cloud_dataproc_batch\" AND metric.type=\"logging.googleapis.com/user/ecommerce_daily_pipeline_success\""
                   aggregation = {
                     alignmentPeriod    = "86400s"
                     perSeriesAligner   = "ALIGN_SUM"
@@ -150,12 +150,12 @@ resource "google_monitoring_dashboard" "ecommerce_pipeline" {
           }
         },
         {
-          title = "Pipeline task failures"
+          title = "Dataproc batch errors"
           xyChart = {
             dataSets = [{
               timeSeriesQuery = {
                 timeSeriesFilter = {
-                  filter = "metric.type=\"logging.googleapis.com/user/ecommerce_pipeline_task_failures\""
+                  filter = "resource.type=\"cloud_dataproc_batch\" AND metric.type=\"logging.googleapis.com/user/ecommerce_pipeline_task_failures\""
                   aggregation = {
                     alignmentPeriod    = "3600s"
                     perSeriesAligner   = "ALIGN_SUM"
@@ -175,7 +175,7 @@ resource "google_monitoring_dashboard" "ecommerce_pipeline" {
             dataSets = [{
               timeSeriesQuery = {
                 timeSeriesFilter = {
-                  filter = "metric.type=\"logging.googleapis.com/user/ecommerce_data_quality_failures\""
+                  filter = "resource.type=\"cloud_dataproc_batch\" AND metric.type=\"logging.googleapis.com/user/ecommerce_data_quality_failures\""
                   aggregation = {
                     alignmentPeriod    = "3600s"
                     perSeriesAligner   = "ALIGN_SUM"
@@ -192,5 +192,9 @@ resource "google_monitoring_dashboard" "ecommerce_pipeline" {
       ]
     }
   })
-}
 
+  # The Monitoring API adds generated name and targetAxis fields on readback.
+  lifecycle {
+    ignore_changes = [dashboard_json]
+  }
+}

@@ -8,7 +8,11 @@ gcloud config get-value project
 
 It should be `ecommerce-de-assessment`. Keep credentials out of shell history and source control. Do not delete or recreate buckets as a recovery step.
 
-## Monitoring\n\nTerraform definitions for the dashboard and three alert policies are in `terraform/monitoring.tf`. They use Airflow task log markers, so they only work when those logs are routed to Cloud Logging. After deployment, confirm the metrics appear before relying on the alerts. A missing freshness signal means the daily success marker was not observed for 36 hours; check the partition status and Airflow run before replaying.\n\n## Check a run
+## Monitoring
+
+The dashboard and three enabled policies are deployed from `terraform/monitoring.tf`. They read Dataproc batch logs. Freshness means no successful Spark transformation was observed for 23 hours 30 minutes; it does not guarantee downstream BigQuery tasks completed. The pipeline-failure policy counts Dataproc error logs. The data-quality policy watches the Spark reconciliation failure marker. No notification channel is configured, so incidents appear in Cloud Monitoring. Verify the batch and partition status before replaying.
+
+## Check a run
 
 1. In Airflow, open the relevant DAG (`ecommerce_hourly`, `ecommerce_daily`, or `ecommerce_weekly`) and inspect the run for the logical date.
 2. Find the first failed task and read its task log before retrying.
@@ -49,4 +53,3 @@ The tokenization secret is held in Secret Manager. Rotate it through the approve
 ## Teardown
 
 Do not run Terraform destroy against the live assessment project. Buckets and datasets contain assessment data, and the current Terraform state is not shown to cover every deployed resource. For a disposable environment, review the exact Terraform plan and confirm the target project and data-retention requirements before teardown.
-
