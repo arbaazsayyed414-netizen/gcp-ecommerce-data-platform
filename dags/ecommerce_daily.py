@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
+from airflow.sensors.date_time import DateTimeSensor
 from airflow.providers.google.cloud.operators.cloud_run import (
     CloudRunExecuteJobOperator,
 )
@@ -311,6 +312,7 @@ def validate_manifest(**context):
     result = {
         "run_date": run_date,
         "batch_id": get_batch_id(context),
+        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "input_path": f"gs://{RAW}/{prefix}",
         "customer_source_rows": customer_source_rows,
         "manifest_records": entries[
@@ -661,6 +663,300 @@ def publish_metrics(**context):
         "quarantine_path": info["quarantine_path"],
         "status": "SUCCESS",
     }, indent=2))
+
+
+
+
+
+def publish_partition_status(**context):
+
+    run_date = (
+        context["data_interval_start"]
+        .date()
+        .isoformat()
+    )
+
+    run_id = context["run_id"]
+
+    prefix = (
+        f"source_files/scenario=daily/"
+        f"run_date={run_date}"
+    )
+
+    storage_client = storage.Client(project=PROJECT)
+    bucket = storage_client.bucket(RAW)
+
+    manifest_blob = bucket.blob(
+        f"{prefix}/manifest.json"
+    )
+
+    final_blob = bucket.blob(
+        f"{prefix}/_FINAL"
+    )
+
+    if not manifest_blob.exists():
+        raise RuntimeError(
+            "Cannot publish without a manifest"
+        )
+
+    manifest_bytes = (
+        manifest_blob.download_as_bytes()
+    )
+
+    manifest_hash = hashlib.sha256(
+        manifest_bytes
+    ).hexdigest()
+
+    status = "PROVISIONAL"
+
+    if final_blob.exists():
+
+        final_marker = json.loads(
+            final_blob.download_as_bytes()
+        )
+
+        if final_marker.get("run_date") != run_date:
+            raise RuntimeError(
+                "Final marker date mismatch"
+            )
+
+        validated = context["ti"].xcom_pull(
+            task_ids="validate_manifest"
+        )
+
+        if (
+            final_marker.get("status") == "FINAL"
+            and final_marker.get("manifest_sha256")
+            == manifest_hash
+            and validated
+            and validated.get("manifest_sha256")
+            == manifest_hash
+        ):
+            status = "FINAL"
+        else:
+            print(
+                "Stale final marker: "
+                "current manifest changed"
+            )
+
+    client = bigquery.Client(project=PROJECT)
+
+    sql = """
+    MERGE `ecommerce-de-assessment.ecommerce_dev_operations.partition_status` T
+    USING (
+        SELECT
+            'order_items' AS dataset_name,
+            @partition_date AS partition_date,
+            COUNT(*) AS row_count
+        FROM
+            `ecommerce-de-assessment.ecommerce_dev_curated.fact_order_items`
+        WHERE last_logical_date = @partition_date
+    ) S
+    ON T.dataset_name = S.dataset_name
+    AND T.partition_date = S.partition_date
+
+    WHEN MATCHED THEN
+        UPDATE SET
+            status = @status,
+            last_refresh_time = CURRENT_TIMESTAMP(),
+            row_count = S.row_count,
+            data_quality = 'PASSED',
+            pipeline_run_id = @run_id
+
+    WHEN NOT MATCHED THEN
+        INSERT (
+            dataset_name,
+            partition_date,
+            status,
+            last_refresh_time,
+            row_count,
+            data_quality,
+            pipeline_run_id
+        )
+        VALUES (
+            S.dataset_name,
+            S.partition_date,
+            @status,
+            CURRENT_TIMESTAMP(),
+            S.row_count,
+            'PASSED',
+            @run_id
+        )
+    """
+
+    job_config = bigquery.QueryJobConfig(
+        query_parameters=[
+            bigquery.ScalarQueryParameter(
+                "partition_date",
+                "DATE",
+                run_date
+            ),
+            bigquery.ScalarQueryParameter(
+                "run_id",
+                "STRING",
+                run_id
+            ),
+            bigquery.ScalarQueryParameter(
+                "status",
+                "STRING",
+                status
+            ),
+        ]
+    )
+
+    job = client.query(
+        sql,
+        job_config=job_config,
+        location=REGION
+    )
+
+    job.result()
+
+    print(
+        f"Partition publication completed: "
+        f"date={run_date}, "
+        f"status={status}, "
+        f"run_id={run_id}, "
+        f"job_id={job.job_id}"
+    )
+
+
+def finalize_partition_marker(**context):
+
+    run_date = (
+        context["data_interval_start"]
+        .date()
+        .isoformat()
+    )
+
+    cutoff = (
+        datetime.fromisoformat(run_date)
+        .replace(tzinfo=timezone.utc)
+        + timedelta(days=1, hours=8)
+    )
+
+    if datetime.now(timezone.utc) < cutoff:
+        raise RuntimeError(
+            "Finality cutoff has not been reached"
+        )
+
+    validated = context["ti"].xcom_pull(
+        task_ids="validate_manifest"
+    )
+
+    if not validated:
+        raise RuntimeError(
+            "Missing validated manifest metadata"
+        )
+
+    expected_hash = validated["manifest_sha256"]
+
+    prefix = (
+        f"source_files/scenario=daily/"
+        f"run_date={run_date}"
+    )
+
+    client = storage.Client(project=PROJECT)
+    bucket = client.bucket(RAW)
+
+    manifest_blob = bucket.blob(
+        f"{prefix}/manifest.json"
+    )
+
+    success_blob = bucket.blob(
+        f"{prefix}/_SUCCESS"
+    )
+
+    final_blob = bucket.blob(
+        f"{prefix}/_FINAL"
+    )
+
+    if not manifest_blob.exists():
+        raise RuntimeError("Manifest missing")
+
+    if not success_blob.exists():
+        raise RuntimeError("SUCCESS marker missing")
+
+    current_hash = hashlib.sha256(
+        manifest_blob.download_as_bytes()
+    ).hexdigest()
+
+    if current_hash != expected_hash:
+        raise RuntimeError(
+            "Manifest changed after processing. "
+            "Reprocessing is required."
+        )
+
+    success_bytes = (
+        success_blob.download_as_bytes()
+    )
+
+    if success_bytes.strip():
+
+        success_marker = json.loads(
+            success_bytes
+        )
+
+        if (
+            success_marker.get("manifest_sha256")
+            != current_hash
+        ):
+            raise RuntimeError(
+                "SUCCESS marker checksum mismatch"
+            )
+
+    else:
+
+        # Empty SUCCESS markers are supported
+        # by the existing manifest validator.
+        # Finality still requires the previously
+        # validated manifest hash to match.
+        print(
+            "Empty SUCCESS marker accepted "
+            "using validated manifest checksum"
+        )
+
+    if final_blob.exists():
+
+        existing = json.loads(
+            final_blob.download_as_bytes()
+        )
+
+        if (
+            existing.get("status") == "FINAL"
+            and existing.get("manifest_sha256")
+            == current_hash
+            and existing.get("run_date")
+            == run_date
+        ):
+            print("Matching FINAL marker already exists")
+            return
+
+        generation = int(final_blob.generation)
+
+    else:
+        generation = 0
+
+    marker = {
+        "status": "FINAL",
+        "run_date": run_date,
+        "manifest_sha256": current_hash,
+        "finalized_at": datetime.now(
+            timezone.utc
+        ).isoformat(),
+    }
+
+    final_blob.upload_from_string(
+        json.dumps(marker, indent=2),
+        content_type="application/json",
+        if_generation_match=generation
+    )
+
+    print(
+        f"FINAL marker created: "
+        f"date={run_date}, "
+        f"sha256={current_hash}"
+    )
 
 
 default_args = {
@@ -1520,7 +1816,7 @@ with DAG(
     description="Daily ecommerce file ingestion and Spark processing",
     default_args=default_args,
     start_date=datetime(2026, 12, 27, tzinfo=timezone.utc),
-    schedule=None,
+    schedule="0 6 * * *",
     catchup=False,
     max_active_runs=1,
     tags=["ecommerce", "daily", "gcp"],
@@ -1608,6 +1904,12 @@ with DAG(
         python_callable=publish_metrics,
     )
 
+
+    partition_status = PythonOperator(
+        task_id="publish_partition_status",
+        python_callable=publish_partition_status,
+    )
+
     (
         generate
         >> validate
@@ -1630,3 +1932,32 @@ with DAG(
     fx_merge >> marts
     customer_merge >> marts
     marts >> quality
+
+
+    wait_for_finality = DateTimeSensor(
+        task_id="wait_for_finality",
+        target_time=(
+            "{{ (data_interval_start.replace("
+            "hour=0, minute=0, second=0, microsecond=0) + "
+            "macros.timedelta(days=1, hours=8))"
+            ".isoformat() }}"
+        ),
+        mode="reschedule",
+        poke_interval=300,
+        timeout=10800,
+    )
+
+    finalize_marker = PythonOperator(
+        task_id="finalize_partition_marker",
+        python_callable=finalize_partition_marker,
+    )
+
+    publish_final = PythonOperator(
+        task_id="publish_final_status",
+        python_callable=publish_partition_status,
+    )
+
+    metrics >> partition_status
+    partition_status >> wait_for_finality
+    wait_for_finality >> finalize_marker
+    finalize_marker >> publish_final
