@@ -21,15 +21,13 @@ CREATE TEMP TABLE incoming_customers AS
 WITH baseline AS (
     SELECT
         s.customer_id,
-        s.customer_name,
-        s.email,
-        REGEXP_REPLACE(s.phone, r'[^0-9]', '') AS phone,
-        s.address,
-        s.city,
         s.registration_date,
         s.source_version,
         s.source_updated_at,
         t.effective_from,
+        t.region,
+        t.segment,
+        t.marketing_consent,
 
         ROW_NUMBER() OVER (
             ORDER BY s.customer_id
@@ -51,16 +49,13 @@ WITH baseline AS (
 
 SELECT
     customer_id,
-    customer_name AS name,
-    email,
-    phone,
-    address,
-
     CASE
         WHEN scenario_number = 1
-            THEN CONCAT(COALESCE(city, ''), '_SCD2_TEST')
-        ELSE city
-    END AS city,
+            THEN CONCAT(COALESCE(region, ''), '_SCD2_TEST')
+        ELSE region
+    END AS region,
+    segment,
+    marketing_consent,
 
     registration_date,
 
@@ -87,11 +82,9 @@ UNION ALL
 
 SELECT
     'TEST_SCD2_NEW_CUSTOMER',
-    'SCD2 Test Customer',
-    'scd2-test@example.invalid',
-    '9999999999',
-    'Synthetic test address',
     'Mumbai',
+    'Retail',
+    'Y',
     DATE '2026-12-27',
     1,
 
@@ -158,12 +151,9 @@ WITH comparison AS (
         t.effective_from AS existing_effective_from,
 
         (
-            s.name IS DISTINCT FROM t.customer_name
-            OR s.email IS DISTINCT FROM t.email
-            OR s.phone IS DISTINCT FROM
-                REGEXP_REPLACE(t.phone, r'[^0-9]', '')
-            OR s.address IS DISTINCT FROM t.address
-            OR s.city IS DISTINCT FROM t.city
+            s.region IS DISTINCT FROM t.region
+            OR s.segment IS DISTINCT FROM t.segment
+            OR s.marketing_consent IS DISTINCT FROM t.marketing_consent
             OR s.registration_date
                 IS DISTINCT FROM t.registration_date
         ) AS attributes_changed
@@ -278,11 +268,9 @@ INSERT INTO
     `ecommerce-de-assessment.ecommerce_dev_curated.dim_customers`
 (
     customer_id,
-    customer_name,
-    email,
-    phone,
-    address,
-    city,
+    region,
+    segment,
+    marketing_consent,
     registration_date,
     record_hash,
     effective_from,
@@ -295,22 +283,18 @@ INSERT INTO
 
 SELECT
     customer_id,
-    name,
-    email,
-    phone,
-    address,
-    city,
+    region,
+    segment,
+    marketing_consent,
     registration_date,
 
     TO_HEX(
         SHA256(
             TO_JSON_STRING(
                 STRUCT(
-                    name AS customer_name,
-                    email AS email,
-                    phone AS phone,
-                    address AS address,
-                    city AS city,
+                    region AS region,
+                    segment AS segment,
+                    marketing_consent AS marketing_consent,
                     registration_date AS registration_date
                 )
             )

@@ -20,7 +20,7 @@ The candidate brief is the source of truth. Detailed requirement-by-requirement 
 | 4 | Refund an order from 20 days ago and correct all downstream views/status | Partial; labeled extraction exists, downstream proof missing |
 | 5 | Five-hour late file plus D-4 correction and provisional/final handling | Partial; generator/replay support exists, scenario not run |
 | 6 | Unknown customer/product inferred members and later resolution | Not demonstrated |
-| 7 | Mid-month customer region change and both regional reports | Partial; SQL fixture exists but does not match live schema |
+| 7 | Mid-month customer region change and both regional reports | Partial; corrected SCD2 fixture passed in rollback mode, but the deployed source/staging/merge path does not carry region, segment, or consent |
 | 8 | 0.05% malformed rows continue; 5% fails without publishing and alerts | Partial; quarantine/fault-injection code exists, thresholds not run |
 | 9 | Additive and breaking schema changes | Partial; generator and header checks exist, no run evidence |
 | 10 | Concurrent same-date runs serialize without corruption | Partial; DAG concurrency limit exists, no concurrent run evidence |

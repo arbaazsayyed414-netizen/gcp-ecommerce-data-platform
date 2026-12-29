@@ -12,7 +12,7 @@ This review uses the candidate brief as the requirement source and distinguishes
 | 4 | Update a 20-day-old order to refunded and correct facts, marts, and status | A successful extractor execution is labeled as an old-order correction. No captured end-to-end downstream verification for that scenario. | Partial |
 | 5 | Deliver an item file five hours late and a D-4 correction; publish provisional then final and rebuild D-4 | Generator supports a correction lookback; ordinary file bundles and replay evidence exist. No late-arrival/finality scenario evidence. | Partial |
 | 6 | Unknown customer and product create inferred members, later resolved by snapshots | Dimension SQL and Spark processing exist. No captured scenario run and before/after evidence found. | Not demonstrated |
-| 7 | Change customer region mid-month; point-in-time and current-region reporting both correct | SCD2 SQL scenario exists, but the checked-in fixture references columns absent from the live dimension schema. No successful scenario evidence. | Partial; test blocked |
+| 7 | Change customer region mid-month; point-in-time and current-region reporting both correct | The SCD2 test was aligned to the live dimension and executed with `apply_changes=false`. It classified one change, insert, metadata-only, replay, and stale row, then rolled back. The daily source/staging/merge path still does not carry region, segment, and consent, and the two regional reports were not verified. | Partial |
 | 8 | 0.05% malformed rows quarantine and continue; 5% fails without publishing and alerts | Spark quarantine logic and generator fault injection exist. No two-threshold run evidence or alert evidence. | Partial |
 | 9 | Additive schema change flows; breaking change is blocked with a precise alert | Generator options and Spark header checks exist. No captured run evidence; alert behavior is unverified. | Partial |
 | 10 | Trigger two same-date runs concurrently; only one writes | DAG configuration limits active daily runs. No concurrent-trigger evidence. | Partial |
@@ -36,7 +36,7 @@ Checked-in evidence records a successful daily pipeline, downstream replay with 
 ## Safe next steps
 
 1. Keep the live project and customer rows unchanged while fixing and running isolated scenarios.
-2. Repair the SCD2 fixture against the deployed schema or run it in an isolated test dataset; do not commit test mutations to production tables.
+2. Carry region, segment, and consent through the customer source/staging/merge path and verify both regional reports in an isolated dataset; the fixture now matches the live dimension schema and has passed a rollback run.
 3. Added six isolated extractor tests for Retry-After, bounded backoff, 503 retry/exhaustion, and response-shape validation. They pass; pagination, window, idempotency, and local Spark unit coverage remain.
 4. Capture each scenario's run ID, inputs, outputs, and verification query before changing its status to passed.
 5. Finish the submission gaps: analysis document, YAML source contracts, deployment/state plan, budget/spend evidence, and alert-channel evidence.
