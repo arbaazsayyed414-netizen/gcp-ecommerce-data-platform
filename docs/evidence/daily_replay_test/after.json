@@ -1,0 +1,22 @@
+[
+  {
+    "metric": "01_total_staging_rows", 
+    "value": "23230"
+  }, 
+  {
+    "metric": "02_batch_staging_rows", 
+    "value": "11615"
+  }, 
+  {
+    "metric": "03_total_curated_rows", 
+    "value": "11615"
+  }, 
+  {
+    "metric": "04_curated_content_checksum", 
+    "value": "87873516064841879591"
+  }, 
+  {
+    "metric": "05_batch_staging_checksum", 
+    "value": "-157829685885394670838"
+  }
+]

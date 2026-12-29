@@ -16,8 +16,8 @@ USING (
         DATE(logical_date) AS logical_date
     FROM
       `ecommerce-de-assessment.ecommerce_dev_staging.items_silver_load`
-    WHERE
-        order_id IS NOT NULL
+    WHERE batch_id = @batch_id
+      AND order_id IS NOT NULL
         AND item_id IS NOT NULL
         AND version_num IS NOT NULL
         AND updated_ts IS NOT NULL

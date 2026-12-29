@@ -1,0 +1,11 @@
+[
+  {
+    "current_records": "200000", 
+    "historical_records": "0", 
+    "missing_updated_at": "0", 
+    "missing_version": "0", 
+    "row_fingerprint": "-2309827264274809304570", 
+    "total_rows": "200000", 
+    "unique_customers": "200000"
+  }
+]

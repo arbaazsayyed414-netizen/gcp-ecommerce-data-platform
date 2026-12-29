@@ -63,6 +63,7 @@ if PAGE_SIZE < 1 or PAGE_SIZE > 1000:
 if MAX_RETRIES < 0:
     raise ValueError(
         "MAX_RETRIES cannot be negative"
+
     )
 
 if REQUEST_TIMEOUT <= 0:

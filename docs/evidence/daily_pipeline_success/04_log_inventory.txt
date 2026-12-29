@@ -1,0 +1,14 @@
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=validate_manifest/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=merge_fact_items/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=run_data_quality/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=transform_items_spark/attempt=3.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=transform_items_spark/attempt=2.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=transform_items_spark/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=refresh_marts/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=publish_pipeline_metrics/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=load_bigquery_staging/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=generate_source_files/attempt=5.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=generate_source_files/attempt=3.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=generate_source_files/attempt=2.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=generate_source_files/attempt=1.log
+/opt/airflow/logs/dag_id=ecommerce_daily_ingestion/run_id=daily_e2e_20261228075500/task_id=generate_source_files/attempt=4.log

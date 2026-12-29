@@ -24,27 +24,42 @@ FROM `ecommerce-de-assessment.ecommerce_dev_marts.daily_operational_summary`
 ORDER BY mart;
 
 ASSERT (
-    SELECT SUM(total_orders) = 5000
+    SELECT COALESCE(SUM(total_orders), 0) = (
+        SELECT COUNT(*)
+        FROM `ecommerce-de-assessment.ecommerce_dev_curated.fact_orders`
+    )
     FROM `ecommerce-de-assessment.ecommerce_dev_marts.daily_sales`
 ) AS 'Daily sales reconciliation failed';
 
 ASSERT (
-    SELECT SUM(total_orders) = 5000
+    SELECT COALESCE(SUM(total_orders), 0) = (
+        SELECT COUNT(*)
+        FROM `ecommerce-de-assessment.ecommerce_dev_curated.fact_orders`
+    )
     FROM `ecommerce-de-assessment.ecommerce_dev_marts.product_performance`
 ) AS 'Product reconciliation failed';
 
 ASSERT (
-    SELECT SUM(total_orders) = 5000
+    SELECT COALESCE(SUM(total_orders), 0) = (
+        SELECT COUNT(*)
+        FROM `ecommerce-de-assessment.ecommerce_dev_curated.fact_orders`
+    )
     FROM `ecommerce-de-assessment.ecommerce_dev_marts.customer_performance`
 ) AS 'Customer reconciliation failed';
 
 ASSERT (
-    SELECT SUM(total_orders) = 5000
+    SELECT COALESCE(SUM(total_orders), 0) = (
+        SELECT COUNT(*)
+        FROM `ecommerce-de-assessment.ecommerce_dev_curated.fact_orders`
+    )
     FROM `ecommerce-de-assessment.ecommerce_dev_marts.order_status_summary`
 ) AS 'Status reconciliation failed';
 
 ASSERT (
-    SELECT SUM(total_orders) = 5000
+    SELECT COALESCE(SUM(total_orders), 0) = (
+        SELECT COUNT(*)
+        FROM `ecommerce-de-assessment.ecommerce_dev_curated.fact_orders`
+    )
     FROM `ecommerce-de-assessment.ecommerce_dev_marts.hourly_sales`
 ) AS 'Hourly reconciliation failed';
 

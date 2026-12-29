@@ -22,15 +22,48 @@ spark = (
 
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 
+
+def read_gcs_text(bucket_name, object_name):
+    from google.cloud import storage
+
+    client = storage.Client()
+    return (
+        client.bucket(bucket_name)
+        .blob(object_name)
+        .download_as_bytes()
+        .decode("utf-8-sig")
+    )
+
+
+def read_page_partition(uris):
+    from google.cloud import storage
+
+    client = storage.Client()
+
+    for uri in uris:
+        bucket_and_object = uri.removeprefix("gs://")
+        bucket_name, object_name = bucket_and_object.split("/", 1)
+
+        content = (
+            client.bucket(bucket_name)
+            .blob(object_name)
+            .download_as_bytes()
+            .decode("utf-8-sig")
+        )
+
+        yield content
+
+
 manifest_uri = (
     f"gs://{args.raw_bucket}/{args.manifest_object}"
 )
 
-manifest_lines = (
-    spark.sparkContext
-    .textFile(manifest_uri, minPartitions=1)
-    .collect()
-)
+manifest_lines = [
+    read_gcs_text(
+        args.raw_bucket,
+        args.manifest_object
+    )
+]
 
 manifest_text = "\n".join(manifest_lines)
 
@@ -42,7 +75,10 @@ if manifest["status"] != "SUCCESS":
 prefix = manifest_uri.rsplit("/", 1)[0]
 
 # Verify the marker exists.
-spark.read.text(f"{prefix}/_SUCCESS").count()
+read_gcs_text(
+    args.raw_bucket,
+    args.manifest_object.rsplit("/", 1)[0] + "/_SUCCESS"
+)
 
 paths = [
     f"gs://{args.raw_bucket}/{page['object']}"
@@ -53,10 +89,22 @@ paths = [
 if not paths:
     raise RuntimeError("No records in selected extraction")
 
+page_rdd = (
+    spark.sparkContext
+    .parallelize(
+        paths,
+        min(
+            len(paths),
+            max(1, spark.sparkContext.defaultParallelism)
+        )
+    )
+    .mapPartitions(read_page_partition)
+)
+
 pages = (
     spark.read
     .option("multiLine", "true")
-    .json(paths)
+    .json(page_rdd)
 )
 
 # Support a top-level record or common API envelopes.

@@ -219,7 +219,120 @@ def fx_rows(run_date, rng):
         }
 
 
+
+def reuse_completed_bundle(args):
+    """Verify and reuse an existing immutable GCS bundle."""
+
+    if not args.target_bucket:
+        return False
+
+    import hashlib
+    import json
+    from google.cloud import storage
+
+    client = storage.Client()
+    bucket = client.bucket(args.target_bucket)
+
+    prefix = (
+        f"source_files/scenario={args.scenario}/"
+        f"run_date={args.run_date}"
+    )
+
+    marker = bucket.blob(f"{prefix}/_SUCCESS")
+
+    if not marker.exists():
+        return False
+
+    manifest_blob = bucket.blob(
+        f"{prefix}/manifest.json"
+    )
+
+    if not manifest_blob.exists():
+        raise RuntimeError(
+            "SUCCESS marker exists but manifest is missing"
+        )
+
+    manifest_bytes = manifest_blob.download_as_bytes()
+    manifest = json.loads(manifest_bytes)
+
+    if manifest.get("run_date") != args.run_date:
+        raise RuntimeError("Existing manifest run_date mismatch")
+
+    if manifest.get("scenario") != args.scenario:
+        raise RuntimeError("Existing manifest scenario mismatch")
+
+    marker_bytes = marker.download_as_bytes()
+
+    if marker_bytes.strip():
+        marker_data = json.loads(marker_bytes)
+
+        if marker_data.get("status") != "SUCCESS":
+            raise RuntimeError("Invalid success marker")
+
+        expected = marker_data.get("manifest_sha256")
+        actual = hashlib.sha256(manifest_bytes).hexdigest()
+
+        if not expected or expected != actual:
+            raise RuntimeError("Manifest checksum mismatch")
+
+    else:
+        print("Legacy empty success marker: verifying files")
+
+    files = manifest.get("files", [])
+
+    if not files:
+        raise RuntimeError("Existing manifest contains no files")
+
+    required = {"items.csv", "customers.csv", "fx_rates.csv"}
+
+    if args.scenario == "daily":
+        names = {entry["name"] for entry in files}
+        if not required.issubset(names):
+            raise RuntimeError(
+                f"Missing required files: {required - names}"
+            )
+
+    for entry in files:
+        name = entry["name"]
+
+        if "/" in name or name.startswith("."):
+            raise RuntimeError(f"Unsafe filename: {name}")
+
+        blob = bucket.blob(f"{prefix}/{name}")
+
+        if not blob.exists():
+            raise RuntimeError(f"Missing existing file: {name}")
+
+        payload = blob.download_as_bytes()
+
+        actual_hash = hashlib.sha256(payload).hexdigest()
+        actual_size = len(payload)
+
+        if actual_hash != entry["sha256"]:
+            raise RuntimeError(
+                f"Checksum mismatch: {name}"
+            )
+
+        if actual_size != entry["bytes"]:
+            raise RuntimeError(
+                f"Size mismatch: {name}"
+            )
+
+        print(
+            f"VERIFIED {name}: "
+            f"{actual_size} bytes | {actual_hash}"
+        )
+
+    print(f"REUSING VERIFIED BUNDLE: {prefix}")
+
+    return True
+
+
 def build_bundle(args):
+    if reuse_completed_bundle(args):
+        print("Idempotent retry completed successfully")
+        return
+
     run_date = date.fromisoformat(args.run_date)
 
     rng = random.Random(

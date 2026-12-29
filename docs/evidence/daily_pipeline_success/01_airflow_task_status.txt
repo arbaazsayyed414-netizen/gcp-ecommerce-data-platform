@@ -1,0 +1,11 @@
+dag_id                    | execution_date            | task_id                  | state   | start_date                       | end_date                        
+==========================+===========================+==========================+=========+==================================+=================================
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | generate_source_files    | success | 2026-12-28T08:38:15.814910+00:00 | 2026-12-28T08:39:22.004409+00:00
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | validate_manifest        | success | 2026-12-28T08:40:56.955397+00:00 | 2026-12-28T08:41:18.302894+00:00
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | transform_items_spark    | success | 2026-12-28T08:44:45.767523+00:00 | 2026-12-28T08:48:12.539296+00:00
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | load_bigquery_staging    | success | 2026-12-28T08:48:20.005413+00:00 | 2026-12-28T08:48:26.990861+00:00
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | merge_fact_items         | success | 2026-12-28T08:48:33.770093+00:00 | 2026-12-28T08:48:38.510136+00:00
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | refresh_marts            | success | 2026-12-28T08:48:44.424539+00:00 | 2026-12-28T08:48:57.782951+00:00
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | run_data_quality         | success | 2026-12-28T08:49:04.583068+00:00 | 2026-12-28T08:49:16.189389+00:00
+ecommerce_daily_ingestion | 2026-12-27T12:00:00+00:00 | publish_pipeline_metrics | success | 2026-12-28T08:49:23.072412+00:00 | 2026-12-28T08:49:23.265230+00:00
+                                                                                                                                                                

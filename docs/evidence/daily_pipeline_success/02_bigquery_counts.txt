@@ -1,0 +1,4 @@
+BigQuery error in query operation: Error processing job 'ecommerce-de-
+assessment:bqjob_r189d9a03cd216cc4_000001a2bbdab9ab_1': Not found: Table
+ecommerce-de-assessment:ecommerce_dev_curated.fact_items was not found in
+location us-central1

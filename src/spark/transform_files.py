@@ -91,6 +91,7 @@ def main():
     parser.add_argument("--input-path", required=True)
     parser.add_argument("--output-path", required=True)
     parser.add_argument("--quarantine-path", required=True)
+    parser.add_argument("--fx-output-path", required=True)
 
     args = parser.parse_args()
 
@@ -227,24 +228,81 @@ def main():
         .drop("row_rank")
     )
 
-    typed_fx = (
+    # --------------------------------------------------
+    # FX REFERENCE DATA VALIDATION
+    # --------------------------------------------------
+    print("=" * 70)
+    print("FX REFERENCE DATA VALIDATION STARTED")
+    print("Objective: Validate exchange rates and preserve them")
+    print("           as a reusable curated reference dataset.")
+    print("=" * 70)
+
+    typed_fx_full = (
         fx
-        .filter(F.col("_corrupt_record").isNull())
-        .withColumn(
-            "rate_num",
+        .select(
+            F.expr(
+                "try_cast(rate_date AS DATE)"
+            ).alias("rate_date"),
+            F.col("currency"),
             F.expr(
                 "try_cast(rate_to_usd AS DECIMAL(18,6))"
-            )
+            ).alias("rate_num"),
+            F.col("source"),
+            F.col("_corrupt_record")
         )
+        .cache()
+    )
+
+    invalid_fx_count = (
+        typed_fx_full
         .filter(
-            F.col("rate_num").isNotNull()
-            & (F.col("rate_num") > 0)
+            F.col("_corrupt_record").isNotNull()
+            | F.col("rate_date").isNull()
+            | F.col("currency").isNull()
+            | (~F.col("currency").rlike("^[A-Z]{3}$"))
+            | F.col("rate_num").isNull()
+            | (F.col("rate_num") <= 0)
         )
+        .count()
+    )
+
+    print("Invalid FX reference rows:", invalid_fx_count)
+
+    if invalid_fx_count > 0:
+        raise ValueError(
+            "DATA QUALITY FAILURE: "
+            f"{invalid_fx_count} invalid FX reference rows"
+        )
+
+    valid_fx_reference = (
+        typed_fx_full
+        .drop("_corrupt_record")
+        .cache()
+    )
+
+    fx_reference_count = valid_fx_reference.count()
+
+    if fx_reference_count == 0:
+        raise ValueError(
+            "DATA QUALITY FAILURE: FX reference is empty"
+        )
+
+    print("Valid FX reference rows:", fx_reference_count)
+    print("FX reference schema:")
+
+    valid_fx_reference.printSchema()
+
+    # Preserve the existing broadcast join contract.
+    # Items require only currency and rate_num.
+    typed_fx = (
+        valid_fx_reference
         .select(
             "currency",
             "rate_num"
         )
     )
+
+    print("FX REFERENCE DATA VALIDATION COMPLETED")
 
     # Fail rather than silently multiply records if
     # there are duplicate currency rates in this bundle.
@@ -350,6 +408,40 @@ def main():
         .parquet(args.quarantine_path)
     )
 
+    # --------------------------------------------------
+    # PERSIST VALIDATED FX REFERENCE DATA
+    # --------------------------------------------------
+    print("=" * 70)
+    print("WRITING VALIDATED FX REFERENCE PARQUET")
+    print("Business key: rate_date + currency")
+    print("Rows:", fx_reference_count)
+    print("Output:", args.fx_output_path)
+    print("=" * 70)
+
+    fx_output = (
+        valid_fx_reference
+        .select(
+            "rate_date",
+            "currency",
+            F.col("rate_num").alias("rate_to_usd"),
+            "source"
+        )
+    )
+
+    (
+        fx_output
+        .write
+        .mode("errorifexists")
+        .parquet(args.fx_output_path)
+    )
+
+    print("FX PARQUET WRITE COMPLETED")
+    print("FX output schema:")
+
+    fx_output.printSchema()
+
+    fx_output.show(10, truncate=False)
+
     metrics = spark.createDataFrame(
         [(
             args.run_date,
@@ -374,6 +466,8 @@ def main():
     print("TRANSFORMATION COMPLETED")
     print("Processed:", args.output_path)
     print("Quarantine:", args.quarantine_path)
+    print("FX reference:", args.fx_output_path)
+    print("FX reference records:", fx_reference_count)
 
     spark.stop()
 

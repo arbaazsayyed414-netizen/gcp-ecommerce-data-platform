@@ -1,0 +1,9 @@
+dag_id                     | execution_date            | task_id                   | state   | start_date                       | end_date                        
+===========================+===========================+===========================+=========+==================================+=================================
+ecommerce_weekly_ingestion | 2026-12-28T14:21:28+00:00 | generate_source_files     | success | 2026-12-28T14:21:41.677295+00:00 | 2026-12-28T14:23:38.060897+00:00
+ecommerce_weekly_ingestion | 2026-12-28T14:21:28+00:00 | validate_product_manifest | success | 2026-12-28T14:23:43.971522+00:00 | 2026-12-28T14:23:50.378633+00:00
+ecommerce_weekly_ingestion | 2026-12-28T14:21:28+00:00 | transform_products_spark  | success | 2026-12-28T14:31:49.239880+00:00 | 2026-12-28T14:36:06.951170+00:00
+ecommerce_weekly_ingestion | 2026-12-28T14:21:28+00:00 | load_products_staging     | success | 2026-12-28T14:36:13.188717+00:00 | 2026-12-28T14:36:21.331711+00:00
+ecommerce_weekly_ingestion | 2026-12-28T14:21:28+00:00 | merge_dim_products        | success | 2026-12-28T14:36:25.930104+00:00 | 2026-12-28T14:36:36.652262+00:00
+ecommerce_weekly_ingestion | 2026-12-28T14:21:28+00:00 | validate_products         | success | 2026-12-28T14:36:42.129549+00:00 | 2026-12-28T14:36:43.649833+00:00
+                                                                                                                                                                  

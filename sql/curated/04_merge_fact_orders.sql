@@ -3,6 +3,7 @@ MERGE
 USING (
     SELECT *
     FROM `ecommerce-de-assessment.ecommerce_dev_staging.orders`
+    WHERE batch_id = @batch_id
     QUALIFY ROW_NUMBER() OVER (
         PARTITION BY order_id
         ORDER BY
@@ -19,7 +20,13 @@ WHEN MATCHED
         S.source_version > T.source_version
         OR (
             S.source_version = T.source_version
-            AND S.source_updated_at > T.source_updated_at
+            AND (
+    S.source_updated_at > T.source_updated_at
+    OR (
+        T.source_updated_at IS NULL
+        AND S.source_updated_at IS NOT NULL
+    )
+)
         )
     )
 THEN UPDATE SET

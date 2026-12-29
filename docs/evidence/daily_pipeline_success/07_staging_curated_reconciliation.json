@@ -1,0 +1,30 @@
+[
+  {
+    "metric": "Incoming eligible records", 
+    "value": "11615"
+  }, 
+  {
+    "metric": "Matching curated records", 
+    "value": "11615"
+  }, 
+  {
+    "metric": "Missing curated records", 
+    "value": "0"
+  }, 
+  {
+    "metric": "Incoming newer records not applied", 
+    "value": "0"
+  }, 
+  {
+    "metric": "Same version and timestamp", 
+    "value": "11615"
+  }, 
+  {
+    "metric": "Curated records newer than incoming", 
+    "value": "0"
+  }, 
+  {
+    "metric": "Total curated records", 
+    "value": "11615"
+  }
+]

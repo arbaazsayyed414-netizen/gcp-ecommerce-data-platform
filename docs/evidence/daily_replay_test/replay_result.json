@@ -1,0 +1,19 @@
+{
+  "test": "Daily downstream replay idempotency",
+  "batch_id": "items-df8bb96d33b2a3ce9e3d",
+  "before": {
+    "01_total_staging_rows": "23230",
+    "02_batch_staging_rows": "11615",
+    "03_total_curated_rows": "11615",
+    "04_curated_content_checksum": "87873516064841879591",
+    "05_batch_staging_checksum": "-157829685885394670838"
+  },
+  "after": {
+    "01_total_staging_rows": "23230",
+    "02_batch_staging_rows": "11615",
+    "03_total_curated_rows": "11615",
+    "04_curated_content_checksum": "87873516064841879591",
+    "05_batch_staging_checksum": "-157829685885394670838"
+  },
+  "passed": true
+}
