@@ -1698,6 +1698,167 @@ def load_customers_staging(**context):
     }
 
 
+
+@log_pipeline_task("load_customer_pii_vault")
+def load_customer_pii_vault(**context):
+    import base64
+    import hashlib
+    import hmac
+    import uuid
+    from datetime import datetime, timedelta, timezone
+
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+
+    ti = context["ti"]
+    info = ti.xcom_pull(task_ids="load_customers_staging")
+
+    if info["customer_status"] == "EMPTY":
+        print("No customer PII to process.")
+        return info
+
+    batch_id = info["batch_id"]
+    client = bigquery.Client(project=PROJECT)
+
+    parameters = [
+        bigquery.ScalarQueryParameter(
+            "batch_id", "STRING", batch_id
+        )
+    ]
+
+    # Identify only customers missing an existing token.
+    missing_sql = f"""
+    SELECT DISTINCT s.customer_id
+    FROM `{PROJECT}.ecommerce_dev_staging.customers_silver_load` s
+    LEFT JOIN
+      `{PROJECT}.ecommerce_dev_restricted.customer_token_mapping` m
+    USING (customer_id)
+    WHERE s.batch_id = @batch_id
+      AND m.customer_id IS NULL
+    """
+
+    missing = list(client.query(
+        missing_sql,
+        job_config=bigquery.QueryJobConfig(
+            query_parameters=parameters
+        ),
+        location=REGION
+    ).result())
+
+    print("Customers requiring new tokens:", len(missing))
+
+    if missing:
+        credentials, _ = google.auth.default(
+            scopes=["https://www.googleapis.com/auth/cloud-platform"]
+        )
+
+        session = AuthorizedSession(credentials)
+
+        secret_url = (
+            "https://secretmanager.googleapis.com/v1/"
+            f"projects/{PROJECT}/secrets/"
+            "ecommerce-customer-hmac-key/versions/latest:access"
+        )
+
+        response = session.get(secret_url, timeout=30)
+        response.raise_for_status()
+
+        encoded = response.json()["payload"]["data"]
+        key = base64.urlsafe_b64decode(
+            encoded + "=" * (-len(encoded) % 4)
+        )
+
+        token_rows = [
+            {
+                "customer_id": row.customer_id,
+                "customer_token": hmac.new(
+                    key,
+                    row.customer_id.encode(),
+                    hashlib.sha256
+                ).hexdigest()
+            }
+            for row in missing
+        ]
+
+        temp_table = (
+            f"{PROJECT}.ecommerce_dev_restricted."
+            f"token_load_{uuid.uuid4().hex}"
+        )
+
+        table = bigquery.Table(
+            temp_table,
+            schema=[
+                bigquery.SchemaField(
+                    "customer_id", "STRING", mode="REQUIRED"
+                ),
+                bigquery.SchemaField(
+                    "customer_token", "STRING", mode="REQUIRED"
+                )
+            ]
+        )
+
+        table.expires = (
+            datetime.now(timezone.utc) + timedelta(days=1)
+        )
+
+        client.create_table(table)
+
+        try:
+            client.load_table_from_json(
+                token_rows,
+                temp_table,
+                location=REGION,
+                job_config=bigquery.LoadJobConfig(
+                    write_disposition="WRITE_TRUNCATE"
+                )
+            ).result()
+
+            mapping_sql = f"""
+            MERGE
+              `{PROJECT}.ecommerce_dev_restricted.customer_token_mapping` T
+            USING `{temp_table}` S
+            ON T.customer_id = S.customer_id
+            WHEN NOT MATCHED THEN
+              INSERT (customer_id, customer_token)
+              VALUES (S.customer_id, S.customer_token)
+            """
+
+            client.query(
+                mapping_sql,
+                location=REGION
+            ).result()
+
+        finally:
+            client.delete_table(
+                temp_table, not_found_ok=True
+            )
+
+    # Load raw PII into the restricted vault before
+    # allowing the curated SCD2 merge to proceed.
+    storage_client = storage.Client(project=PROJECT)
+
+    vault_sql = (
+        storage_client.bucket(RAW)
+        .blob("scripts/sql/02_load_pii_vault.sql")
+        .download_as_text()
+    )
+
+    job = client.query(
+        vault_sql,
+        job_config=bigquery.QueryJobConfig(
+            query_parameters=parameters
+        ),
+        location=REGION
+    )
+
+    job.result()
+
+    print("Restricted PII vault load completed.")
+    print("Vault BigQuery job:", job.job_id)
+
+    return info
+
+
 @log_pipeline_task("merge_dim_customers")
 def merge_dim_customers(**context):
 
@@ -1894,6 +2055,11 @@ with DAG(
         python_callable=load_customers_staging,
     )
 
+    customer_vault = PythonOperator(
+        task_id="load_customer_pii_vault",
+        python_callable=load_customer_pii_vault,
+    )
+
     customer_merge = PythonOperator(
         task_id="merge_dim_customers",
         python_callable=merge_dim_customers,
@@ -1926,6 +2092,7 @@ with DAG(
         validate
         >> customer_transform
         >> customer_load
+        >> customer_vault
         >> customer_merge
     )
 

@@ -15,11 +15,14 @@
 CREATE TEMP TABLE incoming_customers AS
 SELECT
     customer_id,
-    customer_name AS name,
-    email,
-    REGEXP_REPLACE(phone, r'[^0-9]', '') AS phone,
-    address,
-    city,
+    TO_HEX(SHA256(TO_JSON_STRING(STRUCT(
+        customer_name AS customer_name,
+        email AS email,
+        REGEXP_REPLACE(phone, r'[^0-9]', '') AS phone,
+        address AS address,
+        city AS city,
+        registration_date AS registration_date
+    )))) AS record_hash,
     registration_date,
     source_version,
     source_updated_at
@@ -81,14 +84,7 @@ WITH comparison AS (
         t.effective_from AS existing_effective_from,
 
         (
-            s.name IS DISTINCT FROM t.customer_name
-            OR s.email IS DISTINCT FROM t.email
-            OR s.phone IS DISTINCT FROM
-                REGEXP_REPLACE(t.phone, r'[^0-9]', '')
-            OR s.address IS DISTINCT FROM t.address
-            OR s.city IS DISTINCT FROM t.city
-            OR s.registration_date
-                IS DISTINCT FROM t.registration_date
+            s.record_hash IS DISTINCT FROM t.record_hash
         ) AS attributes_changed
 
     FROM incoming_customers s
@@ -187,11 +183,6 @@ INSERT INTO
     `ecommerce-de-assessment.ecommerce_dev_curated.dim_customers`
 (
     customer_id,
-    customer_name,
-    email,
-    phone,
-    address,
-    city,
     registration_date,
     record_hash,
     effective_from,
@@ -204,27 +195,8 @@ INSERT INTO
 
 SELECT
     customer_id,
-    name,
-    email,
-    phone,
-    address,
-    city,
     registration_date,
-
-    TO_HEX(
-        SHA256(
-            TO_JSON_STRING(
-                STRUCT(
-                    name AS customer_name,
-                    email AS email,
-                    phone AS phone,
-                    address AS address,
-                    city AS city,
-                    registration_date AS registration_date
-                )
-            )
-        )
-    ) AS record_hash,
+    record_hash,
 
     source_updated_at AS effective_from,
     CAST(NULL AS TIMESTAMP) AS effective_to,
